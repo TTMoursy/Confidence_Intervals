@@ -19,22 +19,22 @@ r = synth_rho - R_abk @ 10**pixel_values
 best_fit_chisqr = r.T @ N_inv @ r
 def jaxopt_fit(pixel_idx, pixel_value, pixel_values):
     def residuals(params):
-        P = jnp.concatenate((pixel_values[:pixel_idx], jnp.array([pixel_value]), pixel_values[pixel_idx+1:]))
+        P = params.at[pixel_idx].set(pixel_value)
         r = synth_rho - R_abk @ 10**P
         return Lt @ r
     opt_params, state = jaxopt.LevenbergMarquardt(residuals, jit=True).run(pixel_values)
-    P = jnp.concatenate((opt_params[:pixel_idx], jnp.array([pixel_value]), opt_params[pixel_idx+1:]))
+    P = opt_params.at[pixel_idx].set(pixel_value)
     r = synth_rho - R_abk @ 10**P
     return r.T @ N_inv @ r
 
-calculate_cis = jax.vmap(calculate_ci)
-cis = calculate_cis(jnp.arange(1044), params)
 @jax.jit
-def calc_ci(pixel_idx, pixel_values):
+def calculate_ci(pixel_idx, pixel_values):
     pixel_value = pixel_values[pixel_idx]
     def calc_prob(val):
         new_fit_chisqr = jaxopt_fit(pixel_idx, val, pixel_values)
         prob = f_compare(best_fit_chisqr, new_fit_chisqr)
         return prob - 0.6826894921370859
-    root, state = jaxopt.Bisection(calc_prob, pixel_value, 3, jit=True, check_bracket=False)
+    root = jaxopt.Bisection(calc_prob, pixel_value, 3, jit=True, check_bracket=False).run(pixel_value).params
     return root
+calculate_cis = jax.vmap(calculate_ci,(0,None))
+cis = calculate_cis(jnp.arange(1044), pixel_values)
